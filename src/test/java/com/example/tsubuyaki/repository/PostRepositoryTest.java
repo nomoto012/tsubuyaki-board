@@ -31,7 +31,7 @@ class PostRepositoryTest {
                 .forEach(postRepository::save);
         postRepository.flush();
 
-        List<Post> posts = postRepository.findTop50ByOrderByCreatedAtDesc();
+        List<Post> posts = postRepository.findTop50ByDeletedAtIsNullOrderByCreatedAtDesc();
 
         assertThat(posts).hasSize(50);
         assertThat(posts.get(0).getAuthor()).isEqualTo("user51");
@@ -48,7 +48,7 @@ class PostRepositoryTest {
         postRepository.save(new Post("carol", "Spring Data JPA のメモ", Instant.parse("2026-07-01T07:00:00Z")));
         postRepository.flush();
 
-        List<Post> posts = postRepository.findTop50ByBodyContainingOrderByCreatedAtDesc("Spring");
+        List<Post> posts = postRepository.findTop50ByDeletedAtIsNullAndBodyContainingOrderByCreatedAtDesc("Spring");
 
         assertThat(posts).extracting(Post::getAuthor)
                 .containsExactly("carol", "alice");
@@ -65,5 +65,40 @@ class PostRepositoryTest {
         Post actual = postRepository.findById(saved.getId()).orElseThrow();
 
         assertThat(actual.getAvatarColor()).isEqualTo("red");
+    }
+
+    @Test
+    @DisplayName("投稿削除_論理削除済み投稿_一覧と検索から除外する")
+    void 投稿削除_論理削除済み投稿_一覧と検索から除外する() {
+        Post visible = postRepository.save(
+                new Post("alice", "Spring Boot のメモ", Instant.parse("2026-07-01T05:00:00Z")));
+        Post deleted = postRepository.save(
+                new Post("bob", "Spring Data JPA のメモ", Instant.parse("2026-07-01T06:00:00Z")));
+        deleted.markDeleted(Instant.parse("2026-07-01T07:00:00Z"));
+        postRepository.flush();
+
+        List<Post> latest = postRepository.findTop50ByDeletedAtIsNullOrderByCreatedAtDesc();
+        List<Post> search = postRepository.findTop50ByDeletedAtIsNullAndBodyContainingOrderByCreatedAtDesc("Spring");
+
+        assertThat(latest).extracting(Post::getAuthor)
+                .containsExactly(visible.getAuthor());
+        assertThat(search).extracting(Post::getAuthor)
+                .containsExactly(visible.getAuthor());
+    }
+
+    @Test
+    @DisplayName("投稿削除_すべて論理削除済み_一覧取得は空になる")
+    void 投稿削除_すべて論理削除済み_一覧取得は空になる() {
+        Post first = postRepository.save(
+                new Post("alice", "本文1", Instant.parse("2026-07-01T05:00:00Z")));
+        Post second = postRepository.save(
+                new Post("bob", "本文2", Instant.parse("2026-07-01T06:00:00Z")));
+        first.markDeleted(Instant.parse("2026-07-01T07:00:00Z"));
+        second.markDeleted(Instant.parse("2026-07-01T07:01:00Z"));
+        postRepository.flush();
+
+        List<Post> posts = postRepository.findTop50ByDeletedAtIsNullOrderByCreatedAtDesc();
+
+        assertThat(posts).isEmpty();
     }
 }

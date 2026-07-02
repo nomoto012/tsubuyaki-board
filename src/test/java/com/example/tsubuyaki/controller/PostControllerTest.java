@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -29,6 +30,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -55,6 +57,16 @@ class PostControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(view().name("posts/list"))
                 .andExpect(model().attribute("posts", hasSize(0)))
+                .andExpect(content().string(containsString("まだ投稿はありません")));
+    }
+
+    @Test
+    @DisplayName("投稿一覧_すべて削除済みの場合_まだ投稿はありませんを表示する")
+    void 投稿一覧_すべて削除済みの場合_まだ投稿はありませんを表示する() throws Exception {
+        given(postService.latest()).willReturn(List.of());
+
+        mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
                 .andExpect(content().string(containsString("まだ投稿はありません")));
     }
 
@@ -92,6 +104,45 @@ class PostControllerTest {
     }
 
     @Test
+    @DisplayName("投稿一覧_投稿がある場合_右下に赤い削除ボタンを表示する")
+    void 投稿一覧_投稿がある場合_右下に赤い削除ボタンを表示する() throws Exception {
+        Post post = new Post("alice", "削除できる投稿", Instant.parse("2026-06-26T09:00:00Z"));
+        ReflectionTestUtils.setField(post, "id", 1L);
+        given(postService.latest()).willReturn(List.of(post));
+
+        mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"post__actions\"")))
+                .andExpect(content().string(containsString("action=\"/posts/1/delete\"")))
+                .andExpect(content().string(containsString("class=\"post__delete-button\"")))
+                .andExpect(content().string(containsString(">削除</button>")));
+    }
+
+    @Test
+    @DisplayName("投稿一覧_本文リンク_詳細画面URLへ遷移できる")
+    void 投稿一覧_本文リンク_詳細画面Urlへ遷移できる() throws Exception {
+        Post post = new Post("alice", "詳細へ遷移する本文", Instant.parse("2026-06-26T09:00:00Z"));
+        ReflectionTestUtils.setField(post, "id", 1L);
+        given(postService.latest()).willReturn(List.of(post));
+        given(postService.findById(1L)).willReturn(Optional.of(post));
+        given(likeService.countByPostId(1L)).willReturn(3L);
+
+        mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"post__body-link\"")))
+                .andExpect(content().string(containsString("href=\"/posts/1\"")))
+                .andExpect(content().string(containsString(">詳細へ遷移する本文</a>")));
+
+        mockMvc.perform(get("/posts/1"))
+                .andExpect(status().isOk())
+                .andExpect(view().name("posts/detail"))
+                .andExpect(content().string(containsString("alice")))
+                .andExpect(content().string(containsString("詳細へ遷移する本文")))
+                .andExpect(content().string(containsString("いいね数: 3")))
+                .andExpect(content().string(containsString("action=\"/posts/1/likes\"")));
+    }
+
+    @Test
     @DisplayName("投稿登録_正常な入力_投稿を保存しpostsへリダイレクトする")
     void 投稿登録_正常な入力_投稿を保存しpostsへリダイレクトする() throws Exception {
         mockMvc.perform(post("/posts")
@@ -102,6 +153,17 @@ class PostControllerTest {
                 .andExpect(header().string("Location", "/posts"));
 
         verify(postService).create("alice", "こんにちは", "red");
+    }
+
+    @Test
+    @DisplayName("投稿削除_削除ボタン押下_論理削除して一覧へメッセージ付きでリダイレクトする")
+    void 投稿削除_削除ボタン押下_論理削除して一覧へメッセージ付きでリダイレクトする() throws Exception {
+        mockMvc.perform(post("/posts/1/delete"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/posts"))
+                .andExpect(flash().attribute("message", "正常に投稿が削除されました"));
+
+        verify(postService).delete(1L);
     }
 
     @Test
@@ -281,8 +343,9 @@ class PostControllerTest {
     @Test
     @DisplayName("キーワード検索_q指定_本文にキーワードを含む投稿のみindexビューに表示する")
     void キーワード検索_q指定_本文にキーワードを含む投稿のみindexビューに表示する() throws Exception {
-        given(postService.search("Spring")).willReturn(List.of(
-                new Post("alice", "Spring Boot のメモ", Instant.parse("2026-07-01T05:00:00Z"))));
+        Post post = new Post("alice", "Spring Boot のメモ", Instant.parse("2026-07-01T05:00:00Z"));
+        ReflectionTestUtils.setField(post, "id", 1L);
+        given(postService.search("Spring")).willReturn(List.of(post));
 
         mockMvc.perform(get("/posts").param("q", "Spring"))
                 .andExpect(status().isOk())
@@ -291,6 +354,9 @@ class PostControllerTest {
                 .andExpect(model().attribute("q", "Spring"))
                 .andExpect(content().string(containsString("Spring Boot のメモ")))
                 .andExpect(content().string(not(containsString("Oracle DB のメモ"))))
+                .andExpect(content().string(containsString("class=\"post__body-link\"")))
+                .andExpect(content().string(containsString("href=\"/posts/1\"")))
+                .andExpect(content().string(containsString(">Spring Boot のメモ</a>")))
                 .andExpect(content().string(containsString("value=\"Spring\"")));
 
         verify(postService).search("Spring");
@@ -336,6 +402,31 @@ class PostControllerTest {
                 .andExpect(content().string(containsString("avatar-color--pink")))
                 .andExpect(content().string(containsString("avatar-shape--person")))
                 .andExpect(content().string(containsString("人型アバター")));
+    }
+
+    @Test
+    @DisplayName("投稿一覧_avatarColor指定_色名を表示せずアイコンを投稿者名の横に表示する")
+    void 投稿一覧_avatarColor指定_色名を表示せずアイコンを投稿者名の横に表示する() throws Exception {
+        given(postService.latest()).willReturn(List.of(
+                new Post("alice", "色名なし投稿", Instant.parse("2026-07-01T05:00:00Z"), "pink")));
+
+        String html = mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"post__header\"")))
+                .andExpect(content().string(containsString("avatar-color--pink")))
+                .andExpect(content().string(not(containsString("post__avatar-color"))))
+                .andExpect(content().string(not(containsString(">pink</span>"))))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        int headerIndex = html.indexOf("class=\"post__header\"");
+        int avatarIndex = html.indexOf("class=\"post__avatar", headerIndex);
+        int authorIndex = html.indexOf("class=\"post__author\"", headerIndex);
+
+        assertThat(headerIndex).isNotNegative();
+        assertThat(avatarIndex).isGreaterThan(headerIndex);
+        assertThat(authorIndex).isGreaterThan(avatarIndex);
     }
 
     @Test

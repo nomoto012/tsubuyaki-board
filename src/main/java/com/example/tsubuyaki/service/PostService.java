@@ -24,11 +24,11 @@ public class PostService {
     }
 
     public List<Post> latest() {
-        return repository.findTop50ByOrderByCreatedAtDesc();
+        return repository.findTop50ByDeletedAtIsNullOrderByCreatedAtDesc();
     }
 
     public List<Post> search(String keyword) {
-        return repository.findTop50ByBodyContainingOrderByCreatedAtDesc(keyword);
+        return repository.findTop50ByDeletedAtIsNullAndBodyContainingOrderByCreatedAtDesc(keyword);
     }
 
     public Optional<Post> findById(Long id) {
@@ -43,5 +43,11 @@ public class PostService {
     @Transactional
     public Post create(String author, String body, String avatarColor) {
         return repository.save(new Post(author, body, Instant.now(clock), avatarColor));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        repository.findById(id)
+                .ifPresent(post -> post.markDeleted(Instant.now(clock)));
     }
 }

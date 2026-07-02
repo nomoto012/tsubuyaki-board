@@ -24,24 +24,34 @@
         <button type="submit">更新</button>
     </form>
 
+    <p class="flash-message" th:if="${message}" th:text="${message}">正常に投稿が削除されました</p>
+
     <section aria-label="投稿一覧">
         <p class="empty-message" th:if="${#lists.isEmpty(posts)}">まだ投稿はありません</p>
         <article class="post" th:each="post : ${posts}">
-            <p class="post__author" th:text="${post.author}">投稿者</p>
-            <span class="post__avatar avatar-shape--person"
-                  role="img"
-                  aria-label="人型アバター"
-                  th:classappend="| avatar-color--${post.avatarColor}|">
-                <span class="post__avatar-head"></span>
-                <span class="post__avatar-body"></span>
-            </span>
-            <span class="post__avatar-color" th:text="${post.avatarColor}">gray</span>
-            <p class="post__body" th:text="${post.body}">本文</p>
+            <div class="post__header">
+                <span class="post__avatar avatar-shape--person"
+                      role="img"
+                      aria-label="人型アバター"
+                      th:classappend="| avatar-color--${post.avatarColor}|">
+                    <span class="post__avatar-head"></span>
+                    <span class="post__avatar-body"></span>
+                </span>
+                <p class="post__author" th:text="${post.author}">投稿者</p>
+            </div>
+            <p class="post__body">
+                <a class="post__body-link"
+                   th:href="@{/posts/{id}(id=${post.id})}"
+                   th:text="${post.body}">本文</a>
+            </p>
             <time class="post__created-at"
                   th:datetime="${post.createdAt}"
                   th:text="${#temporals.format(post.createdAt.atZone(T(java.time.ZoneId).of('Asia/Tokyo')), 'yyyy-MM-dd HH:mm')}">
                 2026-06-26 09:00
             </time>
+            <form class="post__actions" th:action="@{/posts/{id}/delete(id=${post.id})}" method="post">
+                <button class="post__delete-button" type="submit">削除</button>
+            </form>
         </article>
     </section>
 </main>

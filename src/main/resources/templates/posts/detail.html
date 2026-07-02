@@ -14,15 +14,16 @@
     </nav>
 
     <article class="post">
-        <p class="post__author" th:text="${post.author}">投稿者</p>
-        <span class="post__avatar avatar-shape--person"
-              role="img"
-              aria-label="人型アバター"
-              th:classappend="| avatar-color--${post.avatarColor}|">
-            <span class="post__avatar-head"></span>
-            <span class="post__avatar-body"></span>
-        </span>
-        <span class="post__avatar-color" th:text="${post.avatarColor}">gray</span>
+        <div class="post__header">
+            <span class="post__avatar avatar-shape--person"
+                  role="img"
+                  aria-label="人型アバター"
+                  th:classappend="| avatar-color--${post.avatarColor}|">
+                <span class="post__avatar-head"></span>
+                <span class="post__avatar-body"></span>
+            </span>
+            <p class="post__author" th:text="${post.author}">投稿者</p>
+        </div>
         <p class="post__body" th:text="${post.body}">本文</p>
         <time class="post__created-at"
               th:datetime="${post.createdAt}"

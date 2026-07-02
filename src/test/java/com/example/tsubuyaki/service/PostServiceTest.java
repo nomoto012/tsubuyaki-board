@@ -30,12 +30,12 @@ class PostServiceTest {
     void 投稿一覧_latest_Repositoryから新着50件を取得して返す() {
         List<Post> expected = List.of(
                 new Post("alice", "hello", Instant.parse("2026-06-26T09:00:00Z")));
-        given(postRepository.findTop50ByOrderByCreatedAtDesc()).willReturn(expected);
+        given(postRepository.findTop50ByDeletedAtIsNullOrderByCreatedAtDesc()).willReturn(expected);
 
         List<Post> actual = postService.latest();
 
         assertThat(actual).isSameAs(expected);
-        verify(postRepository).findTop50ByOrderByCreatedAtDesc();
+        verify(postRepository).findTop50ByDeletedAtIsNullOrderByCreatedAtDesc();
     }
 
     @Test
@@ -66,13 +66,13 @@ class PostServiceTest {
     void キーワード検索_search_本文部分一致の新着50件をRepositoryから取得する() {
         List<Post> expected = List.of(
                 new Post("alice", "Spring Boot のメモ", Instant.parse("2026-07-01T05:00:00Z")));
-        given(postRepository.findTop50ByBodyContainingOrderByCreatedAtDesc("Spring"))
+        given(postRepository.findTop50ByDeletedAtIsNullAndBodyContainingOrderByCreatedAtDesc("Spring"))
                 .willReturn(expected);
 
         List<Post> actual = postService.search("Spring");
 
         assertThat(actual).isSameAs(expected);
-        verify(postRepository).findTop50ByBodyContainingOrderByCreatedAtDesc("Spring");
+        verify(postRepository).findTop50ByDeletedAtIsNullAndBodyContainingOrderByCreatedAtDesc("Spring");
     }
 
     @Test
@@ -93,5 +93,17 @@ class PostServiceTest {
         ArgumentCaptor<Post> captor = ArgumentCaptor.forClass(Post.class);
         verify(postRepository).save(captor.capture());
         assertThat(captor.getValue().getAvatarColor()).isEqualTo("gray");
+    }
+
+    @Test
+    @DisplayName("投稿削除_delete_指定idの投稿に削除日時を入れる")
+    void 投稿削除_delete_指定idの投稿に削除日時を入れる() {
+        Post post = new Post("alice", "削除対象", Instant.parse("2026-07-01T04:00:00Z"));
+        given(postRepository.findById(1L)).willReturn(Optional.of(post));
+
+        postService.delete(1L);
+
+        assertThat(post.getDeletedAt()).isEqualTo(Instant.parse("2026-07-01T05:00:00Z"));
+        verify(postRepository).findById(1L);
     }
 }
