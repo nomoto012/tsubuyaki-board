@@ -150,11 +150,66 @@ h1 {
     text-decoration: underline;
 }
 
+.post__meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.reply-toggle-form {
+    margin-top: 0.5rem;
+}
+
+.reply-toggle-button {
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    padding: 0.35rem 0.75rem;
+    background-color: white;
+    color: var(--color-accent);
+    cursor: pointer;
+}
+
+.post__replies {
+    margin-top: 0.75rem;
+}
+
+.reply-form {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.reply-form textarea {
+    width: 100%;
+    min-height: 4rem;
+    padding: 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    font: inherit;
+}
+
+.reply-list {
+    padding-left: 1rem;
+    margin: 0.75rem 0 0;
+}
+
+.reply-list__item {
+    display: grid;
+    gap: 0.15rem;
+    margin-bottom: 0.35rem;
+    overflow-wrap: anywhere;
+}
+
+.reply-list__created-at {
+    color: var(--color-muted);
+    font-size: 0.8rem;
+}
+
 .post__actions {
     align-self: flex-end;
     display: flex;
     justify-content: flex-end;
-    margin-top: 0.75rem;
+    margin: 0;
 }
 
 .post__delete-button {

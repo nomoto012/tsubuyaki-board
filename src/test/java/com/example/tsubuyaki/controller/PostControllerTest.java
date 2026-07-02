@@ -1,8 +1,10 @@
 package com.example.tsubuyaki.controller;
 
 import com.example.tsubuyaki.domain.Post;
+import com.example.tsubuyaki.domain.PostReply;
 import com.example.tsubuyaki.service.LikeService;
 import com.example.tsubuyaki.service.PostService;
+import com.example.tsubuyaki.service.ReplyService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +50,9 @@ class PostControllerTest {
 
     @MockitoBean
     private LikeService likeService;
+
+    @MockitoBean
+    private ReplyService replyService;
 
     @Test
     @DisplayName("投稿一覧_0件の場合_まだ投稿はありませんを表示する")
@@ -119,6 +125,32 @@ class PostControllerTest {
     }
 
     @Test
+    @DisplayName("投稿一覧_削除ボタン_投稿時刻の行の右端に表示する")
+    void 投稿一覧_削除ボタン_投稿時刻の行の右端に表示する() throws Exception {
+        Post post = postWithId(1L, "alice", "削除ボタンの位置を確認する投稿");
+        given(postService.latest()).willReturn(List.of(post));
+
+        String html = mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("class=\"post__meta\"")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        int metaIndex = html.indexOf("class=\"post__meta\"");
+        int createdAtIndex = html.indexOf("class=\"post__created-at\"", metaIndex);
+        int deleteFormIndex = html.indexOf("class=\"post__actions\"", metaIndex);
+        int deleteButtonIndex = html.indexOf("class=\"post__delete-button\"", deleteFormIndex);
+        int replyButtonIndex = html.indexOf("class=\"reply-toggle-form\"", metaIndex);
+
+        assertThat(metaIndex).isNotNegative();
+        assertThat(createdAtIndex).isGreaterThan(metaIndex);
+        assertThat(deleteFormIndex).isGreaterThan(createdAtIndex);
+        assertThat(deleteButtonIndex).isGreaterThan(deleteFormIndex);
+        assertThat(replyButtonIndex).isGreaterThan(deleteButtonIndex);
+    }
+
+    @Test
     @DisplayName("投稿一覧_本文リンク_詳細画面URLへ遷移できる")
     void 投稿一覧_本文リンク_詳細画面Urlへ遷移できる() throws Exception {
         Post post = new Post("alice", "詳細へ遷移する本文", Instant.parse("2026-06-26T09:00:00Z"));
@@ -164,6 +196,69 @@ class PostControllerTest {
                 .andExpect(flash().attribute("message", "正常に投稿が削除されました"));
 
         verify(postService).delete(1L);
+    }
+
+    @Test
+    @DisplayName("返信_返信ボタン_件数を表示し押すと本文入力ボックスを表示する")
+    void 返信_返信ボタン_件数を表示し押すと本文入力ボックスを表示する() throws Exception {
+        Post post = postWithId(1L, "alice", "返信対象");
+        given(postService.latest()).willReturn(List.of(post));
+        given(replyService.countByPostIds(List.of(1L))).willReturn(Map.of(1L, 2L));
+        given(replyService.findByPostId(1L)).willReturn(List.of());
+
+        mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("返信 2件")))
+                .andExpect(content().string(containsString("name=\"replyTo\" value=\"1\"")))
+                .andExpect(content().string(not(containsString("name=\"body\" placeholder=\"返信を書く\""))));
+
+        mockMvc.perform(get("/posts").param("replyTo", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("name=\"body\" placeholder=\"返信を書く\"")))
+                .andExpect(content().string(containsString("action=\"/posts/1/replies\"")));
+    }
+
+    @Test
+    @DisplayName("返信_返信ボタン_押した後に同じ投稿位置へ戻れる")
+    void 返信_返信ボタン_押した後に同じ投稿位置へ戻れる() throws Exception {
+        Post post = postWithId(1L, "alice", "画面位置を保つ返信対象");
+        given(postService.latest()).willReturn(List.of(post));
+        given(replyService.countByPostIds(List.of(1L))).willReturn(Map.of(1L, 0L));
+
+        mockMvc.perform(get("/posts"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("id=\"post-1\"")))
+                .andExpect(content().string(containsString("action=\"/posts#post-1\" method=\"get\"")))
+                .andExpect(content().string(containsString("name=\"replyTo\" value=\"1\"")));
+    }
+
+    @Test
+    @DisplayName("返信_送信_本文を保存して同じ投稿位置へ戻る")
+    void 返信_送信_本文を保存して同じ投稿位置へ戻る() throws Exception {
+        given(postService.findById(1L)).willReturn(Optional.of(postWithId(1L, "alice", "返信対象")));
+
+        mockMvc.perform(post("/posts/1/replies")
+                        .param("body", "返信本文"))
+                .andExpect(status().isFound())
+                .andExpect(header().string("Location", "/posts?replyTo=1#post-1"));
+
+        verify(replyService).create(1L, "返信本文");
+    }
+
+    @Test
+    @DisplayName("返信_送信後_返信ボタンで開くと送信済み本文を表示する")
+    void 返信_送信後_返信ボタンで開くと送信済み本文を表示する() throws Exception {
+        Post post = postWithId(1L, "alice", "返信対象");
+        given(postService.latest()).willReturn(List.of(post));
+        given(replyService.countByPostIds(List.of(1L))).willReturn(Map.of(1L, 1L));
+        given(replyService.findByPostId(1L)).willReturn(List.of(
+                new PostReply(1L, "送信済み返信", Instant.parse("2026-07-01T05:01:00Z"))));
+
+        mockMvc.perform(get("/posts").param("replyTo", "1"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("返信 1件")))
+                .andExpect(content().string(containsString("送信済み返信")))
+                .andExpect(content().string(containsString("2026-07-01 14:01")));
     }
 
     @Test
@@ -464,5 +559,11 @@ class PostControllerTest {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static Post postWithId(Long id, String author, String body) {
+        Post post = new Post(author, body, Instant.parse("2026-07-01T05:00:00Z"));
+        ReflectionTestUtils.setField(post, "id", id);
+        return post;
     }
 }
